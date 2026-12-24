@@ -135,14 +135,19 @@ def test_foreground(tmp_path, backend, box):
                         allowed_responses='A;a', correct_response='A',
                         timeout=2000, number_of_responses=2)], repeat=3)
     assert len(rows) == 3, output
+    # When the box really sent them (ms): its thread can be late
+    onsets = [t / 1e6 for t, value in box.markers if value == 7]
+    presses, releases = ([t / 1e6 for t, data in box.sent if data == button]
+                         for button in (b'A', b'a'))
     for i, row in enumerate(rows):
         assert row['response_collect'] == 'A', output
         assert row['responses_collect'] == 'A;a'
         assert row['correct_collect'] == '1'
-        assert 260 < float(row['response_time_collect']) < 300
+        assert float(row['response_time_collect']) == \
+            pytest.approx(presses[i] - onsets[i], abs=8)
         t1, t2 = map(float, row['time_responses_collect'].split(';'))
         assert float(row['time_response_collect']) == pytest.approx(t1)
-        assert 48 < t2 - t1 < 60
+        assert t2 - t1 == pytest.approx(releases[i] - presses[i], abs=3)
         assert t1 - float(row['time_collect']) == \
             pytest.approx(float(row['response_time_collect']))
         # The onset of the trigger is when the box got it
