@@ -41,7 +41,7 @@ The plugin needs OpenSesame 4.0 or 4.1 (Python 3.10 or later) and [pyserial](htt
 
 **No response.** A timeout is logged as `None`, and is correct when *Correct response* is `None` (e.g. no-go trials).
 
-**Early responses.** Only responses from the onset of the item count. What the participant pressed between the end of the previous item that collected responses and the onset is logged as early responses.
+**Early responses.** Only responses from the onset of the item count. What came between the end of the previous collection and the onset is logged as early responses. A collection ends with its last response (when the number of responses is reached), at its timeout or when a bg stop item runs.
 
 **Bounces.** The contacts of a button can bounce: one press then gives several presses and releases within a few ms. *Debounce time* of the init item (default 10 ms, 0 is off) drops a change of a button within this time of its previous change, together with the change that undoes it. The time of a press stays that of its first contact. A real press or release that is followed by nothing within this time is kept.
 
@@ -138,7 +138,7 @@ With *Dummy Mode* of the init item the experiment runs without a box: the keys A
 
 ## Inline scripts
 
-`experiment.bitsi` is the open box (`None` in dummy mode). `experiment.bitsi.write(b'M\x05')` writes bytes in one go and returns the time at which that happened, on the clock of the experiment.
+`exp.bitsi` is the open box (`None` in dummy mode). `exp.bitsi.write(b'M\x05')` writes bytes in one go and returns the time at which that happened, on the clock of the experiment.
 
 
 ## Tests

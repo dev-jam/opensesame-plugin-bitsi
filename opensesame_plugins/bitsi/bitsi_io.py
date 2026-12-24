@@ -61,10 +61,14 @@ class Collection:
         self.onset = onset
         self.end = None if timeout is None else onset + timeout
         self.number = number
-        # (character, time)
+        # (character, time); early: before the onset, since the previous
+        # collection ended
         self.responses = []
-        # Before the onset, since an item last collected responses
         self.early = []
+        # Of these characters, after the collection ended: early for the next
+        # item (character, time, raw time)
+        self.late = []
+        self._last_raw = None
         # Bounces of these buttons that were dropped
         self.bounces = 0
 
@@ -72,11 +76,22 @@ class Collection:
     def complete(self):
         return self.number is not None and len(self.responses) >= self.number
 
-    def add(self, character, t):
+    def is_over(self, t, raw):
+        """Whether the collection had ended at this time (raw: ns): with its
+        last response, or at its end.
+        """
+        if self.complete:
+            return raw > self._last_raw
+        return self.end is not None and t >= self.end
+
+    def add(self, character, t, raw):
         if t < self.onset:
             self.early.append((character, t))
-        elif (self.end is None or t < self.end) and not self.complete:
+        elif self.is_over(t, raw):
+            self.late.append((character, t, raw))
+        else:
             self.responses.append((character, t))
+            self._last_raw = raw
 
 
 class Debouncer:
@@ -136,10 +151,10 @@ class ResponseBuffer:
         self._convert = convert
         self.debouncer = Debouncer(debounce_time * MS)
         self._collections = []
-        # Responses that no item collects, since `_since`: early ones for the
-        # next item
+        # Responses that no item collects, since the previous collection
+        # ended: early ones for the next item (character, time, raw time)
         self._loose = []
-        self._since = None
+        self._previous = None
 
     def add(self, character, t):
         certain, bounce = self.debouncer.add(character, t)
@@ -155,14 +170,14 @@ class ResponseBuffer:
         for response in self.debouncer.release(now):
             self._route(*response)
 
-    def _route(self, character, t):
-        t = self._convert(t)
+    def _route(self, character, raw):
+        t = self._convert(raw)
         for collection in self._collections:
             if character in collection.characters:
-                collection.add(character, t)
+                collection.add(character, t, raw)
                 return
-        if self._since is None or t > self._since:
-            self._loose.append((character, t))
+        if self._previous is None or self._previous.is_over(t, raw):
+            self._loose.append((character, t, raw))
 
     def start(self, collection):
         """An item starts to collect."""
@@ -177,20 +192,21 @@ class ResponseBuffer:
                     f"or a bitsi_collect_buttons_bg_stop item")
         self._collections.append(collection)
         loose, self._loose = self._loose, []
-        for character, t in loose:
-            if character in collection.characters:
-                collection.add(character, t)
+        for response in loose:
+            if response[0] in collection.characters:
+                collection.add(*response)
             else:
-                self._loose.append((character, t))
+                self._loose.append(response)
 
-    def end(self, collection, t):
-        """An item stops collecting at t: what came until then is not early
-        for the next item.
+    def end(self, collection):
+        """The item is done. What came until the collection ended is not
+        early for the next item, what came after it is.
         """
         self._collections.remove(collection)
         self._loose = [response for response in self._loose
-                       if response[1] > t]
-        self._since = t
+                       if collection.is_over(*response[1:])]
+        self._loose += collection.late
+        self._previous = collection
 
 
 class Bitsi:
@@ -224,7 +240,7 @@ class Bitsi:
         self._process = self._start_process({
             'device': device, 'serial_number': serial_number,
             'open_timeout': OPEN_TIMEOUT, 'clock': clock.name,
-            'sys_path': sys.path})
+            'sys_path': [str(path) for path in sys.path]})
         self._reader = threading.Thread(target=self._read_messages,
                                         daemon=True)
         self._reader.start()
@@ -456,8 +472,7 @@ class Bitsi:
                         f"clocks are not synchronized")
         finally:
             with self._changed:
-                self._buffer.end(collection,
-                                 self._clock.convert(self._clock.now()))
+                self._buffer.end(collection)
         return t
 
     def _wait_until_done(self, collection):

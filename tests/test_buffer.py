@@ -93,12 +93,15 @@ def test_early_and_responses():
     feed(buffer, ('A', 99), ('A', 100), ('B', 120))
     assert first.early == [('A', 10), ('B', 95), ('A', 99)]
     assert first.responses == [('A', 100)] and first.complete
-    buffer.end(first, 150)
-    # Until the end of the previous item is not early, after it is
-    feed(buffer, ('b', 149), ('A', 160), ('a', 170))
+    # What came after the last response is early for the next item, also
+    # what the item saw itself (A)
+    feed(buffer, ('A', 145))
+    buffer.end(first)
+    feed(buffer, ('b', 99.9), ('b', 149), ('a', 170))
     second = Collection('Aab', 200, None, None)
     buffer.start(second)
-    assert second.early == [('A', 160), ('a', 170)]
+    assert sorted(second.early, key=lambda response: response[1]) == \
+        [('A', 145), ('b', 149), ('a', 170)]
     feed(buffer, ('A', 5000))
     assert second.responses == [('A', 5000)] and not second.complete
 
@@ -111,6 +114,45 @@ def test_timeout_is_exact():
     assert collection.responses == [('A', 100), ('A', 149)]
 
 
+def test_every_response_goes_somewhere():
+    """One item after the other, on a clock with whole ms: each response is
+    a response or an early response of one of them, also when it comes while
+    an item ends.
+    """
+    generator = random.Random(3)
+    for _ in range(300):
+        buffer = ResponseBuffer(lambda t: float(t // MS), 0)
+        got, sent = [], []
+        raw = 0
+        collection = None
+        for i in range(40):
+            onset = raw + generator.randrange(MS)
+            for _ in range(generator.randrange(3)):
+                raw += generator.randrange(1, MS)
+                sent.append(raw // MS)
+                buffer.add('A', raw)
+            onset = max(onset, raw)
+            raw = onset
+            collection = Collection('A', float(onset // MS),
+                                    generator.choice([None, 1, 2, 5]),
+                                    generator.choice([None, 1, 2]))
+            buffer.start(collection)
+            for _ in range(generator.randrange(5)):
+                raw += generator.randrange(1, 3 * MS)
+                sent.append(raw // MS)
+                buffer.add('A', raw)
+            if not collection.complete:
+                # The timeout has passed, or a stop
+                now = float(raw // MS)
+                collection.end = min(collection.end or now, now)
+            buffer.end(collection)
+            got += collection.early + collection.responses
+        last = Collection('A', 1e9, None, None)
+        buffer.start(last)
+        got += last.early
+        assert sorted(t for _, t in got) == sorted(sent)
+
+
 def test_two_items_at_the_same_time():
     buffer = make_buffer()
     background = Collection('AE', 0, None, None)
@@ -119,12 +161,12 @@ def test_two_items_at_the_same_time():
     buffer.start(foreground)
     feed(buffer, ('A', 20), ('S', 21), ('E', 22), ('B', 23))
     assert foreground.responses == [('S', 21)]
-    buffer.end(foreground, 25)
+    buffer.end(foreground)
     feed(buffer, ('A', 30))
     assert background.responses == [('A', 20), ('E', 22), ('A', 30)]
     with pytest.raises(OSException, match='same time .E.'):
         buffer.start(Collection('BE', 40, None, 1))
-    buffer.end(background, 50)
+    buffer.end(background)
     buffer.start(Collection('BE', 60, None, 1))
 
 
