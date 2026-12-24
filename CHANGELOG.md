@@ -1,0 +1,11 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
+and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+- added: first version, a new plugin for the BITSI buttonboxes that replaces opensesame-plugin-radboudbox for new experiments. A separate process owns the port of the box and timestamps every button when it arrives
+- added: items bitsi_init, bitsi_collect_buttons_fg, bitsi_collect_buttons_bg_start, bitsi_collect_buttons_bg_wait, bitsi_collect_buttons_bg_stop, bitsi_send_trigger and bitsi_send_control
