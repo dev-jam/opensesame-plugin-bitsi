@@ -265,7 +265,10 @@ class Bitsi:
             if os.path.basename(python).lower() == 'pythonw.exe' \
                     and os.path.exists(console):
                 python = console
-            flags = subprocess.CREATE_NO_WINDOW
+            # Else Windows can let it wait while the experiment is busy, for
+            # a clock tick (1 ms) or as long as that lasts
+            flags = subprocess.CREATE_NO_WINDOW | \
+                subprocess.HIGH_PRIORITY_CLASS
         try:
             return subprocess.Popen(
                 [python, os.path.abspath(bitsi_child.__file__),

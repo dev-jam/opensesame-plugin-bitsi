@@ -299,6 +299,8 @@ def test_python_on_windows(monkeypatch, tmp_path, has_console):
     monkeypatch.setattr(sys, 'executable', str(tmp_path / 'pythonw.exe'))
     monkeypatch.setattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000,
                         raising=False)
+    monkeypatch.setattr(subprocess, 'HIGH_PRIORITY_CLASS', 0x80,
+                        raising=False)
     monkeypatch.setattr(subprocess, 'Popen',
                         lambda args, **kwargs: started.append((args, kwargs)))
     if has_console:
@@ -309,4 +311,4 @@ def test_python_on_windows(monkeypatch, tmp_path, has_console):
     assert args[0] == str(tmp_path / (
         'python.exe' if has_console else 'pythonw.exe'))
     assert args[1].endswith('bitsi_child.py')
-    assert kwargs['creationflags'] == 0x08000000
+    assert kwargs['creationflags'] == 0x08000080
