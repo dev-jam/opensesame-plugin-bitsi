@@ -410,6 +410,21 @@ def test_dummy_mode(tmp_path):
     assert row['analog_in_control'] == row['bitsi_port'] == 'NA'
 
 
+def test_dummy_mode_keys(tmp_path):
+    """Without allowed responses only the keys of the box count."""
+    output, rows = run(
+        tmp_path, 'legacy', None, 'press collect', [
+            inline('press', 'import threading, pygame\n'
+                   'for delay, key in (.3, "x"), (.5, "b"):\n'
+                   '\tevent = pygame.event.Event(pygame.KEYDOWN, '
+                   'key=ord(key), unicode=key, mod=0)\n'
+                   '\tthreading.Timer(delay, pygame.event.post, '
+                   '[event]).start()'),
+            block(COLLECT, 'collect', timeout=5000)],
+        dummy_mode='yes')
+    assert rows[0]['response_collect'] == 'b', output
+
+
 def test_kill(tmp_path, box):
     """OpenSesame's Kill button (SIGKILL): no cleanup runs."""
     text = script('legacy', 'trigger collect',

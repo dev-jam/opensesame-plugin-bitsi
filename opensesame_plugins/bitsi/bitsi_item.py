@@ -103,8 +103,9 @@ class BitsiResponseItem(BitsiItem, BaseResponseItem):
 
     def prepare_response_func(self):
         if self.dummy_mode:
-            self._keyboard = Keyboard(self.experiment,
-                                      keylist=self._allowed_responses,
+            # Without allowed responses the box sends only these
+            self._keys = self._allowed_responses or list(RESPONSES)
+            self._keyboard = Keyboard(self.experiment, keylist=self._keys,
                                       timeout=self._timeout)
             return self._keyboard.get_key
 
@@ -150,7 +151,7 @@ class BitsiResponseItem(BitsiItem, BaseResponseItem):
             timeout = self._timeout
             if timeout is not None:
                 timeout = max(0, self._t0 + timeout - self.clock.time())
-            key, t = self._keyboard.get_key(keylist=self._allowed_responses,
+            key, t = self._keyboard.get_key(keylist=self._keys,
                                             timeout=timeout)
             if key is None:
                 break
