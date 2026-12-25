@@ -166,8 +166,11 @@ class PsychoClock(BitsiClock):
 
     def __init__(self, clock):
         from psychopy import clock as psychopy_clock
+        # The smallest of some reads: the process can be interrupted between
+        # the two clocks
         differences = {
-            name: abs(psychopy_clock.getTime() - now() / SECOND)
+            name: min(abs(psychopy_clock.getTime() - now() / SECOND)
+                      for _ in range(CHECK_READS))
             for name, now in CLOCKS.items()}
         name = min(differences, key=differences.get)
         # Otherwise a clock with another zero: check() shows whether it runs

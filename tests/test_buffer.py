@@ -4,6 +4,9 @@
 """The parts without a process: debouncer, response buffer and clocks."""
 
 import random
+import sys
+import time
+import types
 
 import pytest
 from libopensesame.exceptions import OSException
@@ -224,3 +227,24 @@ def test_legacy_clock(monkeypatch, split):
         # The start is known to about 0.1 us; for a start within 10 ms of a
         # new second the two ways of rounding can't be told apart
         assert wrong < (20 if i > 3 else 250), (i, start, wrong)
+
+
+def test_psycho_clock_when_interrupted(monkeypatch):
+    """The process is interrupted between the reads of the two clocks: it
+    still finds the clock that PsychoPy reads.
+    """
+    reads = []
+
+    def get_time():
+        t = time.time()
+        reads.append(t)
+        if len(reads) % 5 != 0:
+            time.sleep(0.003)
+        return t
+    clock = types.SimpleNamespace(getTime=get_time, havePTB=True)
+    psychopy = types.ModuleType('psychopy')
+    psychopy.clock = clock
+    monkeypatch.setitem(sys.modules, 'psychopy', psychopy)
+    made = bitsi_clock.PsychoClock(
+        types.SimpleNamespace(time=lambda: time.time() * 1000))
+    assert made.name == 'realtime'
