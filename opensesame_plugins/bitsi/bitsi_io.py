@@ -470,7 +470,8 @@ class Bitsi:
 
     def finish(self, collection, stop=False):
         """Ends a collection: when it is complete or its timeout has passed,
-        or with stop now. Returns the time at which it ended.
+        or with stop now. Returns the time at which it ended: a timeout can
+        have passed long before a bg wait item runs.
         """
         try:
             if stop:
@@ -491,7 +492,9 @@ class Bitsi:
         finally:
             with self._changed:
                 self._buffer.end(collection)
-        return t
+        if collection.complete or collection.end is None:
+            return t
+        return min(t, collection.end)
 
     def _wait_until_done(self, collection):
         self._check()

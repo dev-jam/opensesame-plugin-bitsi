@@ -204,6 +204,23 @@ def test_background(tmp_path, backend, box, end):
     assert max(errors) - min(errors) < 8, errors
 
 
+def test_background_timeout_long_ago(tmp_path, backend, box):
+    """The response time of a timeout is the timeout, not when the wait item
+    ran.
+    """
+    output, rows = run(
+        tmp_path, backend, box, 'start busy wait',
+        [block('bitsi_collect_buttons_bg_start', 'start', timeout=200),
+         block('advanced_delay', 'busy', duration=600),
+         block('bitsi_collect_buttons_bg_wait', 'wait')])
+    row, = rows
+    assert row['response_start'] == 'None', output
+    assert float(row['response_time_start']) == pytest.approx(200)
+    assert float(row['time_response_start']) == \
+        pytest.approx(float(row['time_start']) + 200)
+    assert float(row['avg_rt']) == pytest.approx(200)
+
+
 def test_foreground_during_background(tmp_path, backend, box):
     press_on_marker(box, 7, 0.1, ('A', 0.03), ('B', 0.03), ('E', 0.03))
     output, rows = run(
