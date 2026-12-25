@@ -57,7 +57,7 @@ controls = [
         "info": "error: stop; warning: go on, logged"
     }, {
         "type": "text",
-        "label": "<small><b>Note:</b> a BITSI init item at the start of the experiment is needed</small>"
+        "label": "<small><b>Note:</b> put this item at the start of the experiment, once</small>"
     }, {
         "type": "text",
         "label": f"<small>BITSI plugin version {__version__}</small>"

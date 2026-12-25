@@ -45,6 +45,8 @@ The plugin needs OpenSesame 4.0 or 4.1 (Python 3.10 or later) and [pyserial](htt
 
 **Bounces.** The contacts of a button can bounce: one press then gives several presses and releases within a few ms. *Debounce time* of the init item (default 10 ms, 0 is off) drops a change of a button within this time of its previous change, together with the change that undoes it. The time of a press stays that of its first contact. A real press or release that is followed by nothing within this time is kept.
 
+**Waiting.** While an item waits for the box, OpenSesame doesn't read the keyboard: Escape doesn't pause or stop the experiment then. Use a timeout when nobody may press, or the Kill button of OpenSesame.
+
 **Background.** Each bg start item needs one bg wait or bg stop item after it, which logs the responses: until then the variables below are not set. The wait or stop item can be in another sequence or loop. With *Number of responses* and *Timeout* both infinite, only a bg stop item can end the collection. A foreground item can run during a background collection when their allowed responses are different, e.g. a bg start item for `A;E` and a foreground item for `S`; the same responses in both are an error.
 
 | Variable | Value |
