@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import sys
+import time
 
 from libopensesame.exceptions import OSException
 from libopensesame.oslogging import oslogger
@@ -18,8 +19,9 @@ from ..bitsi_port import (
     PORT_SETTINGS_MESSAGE_LINUX, PORT_SETTINGS_UNREAD, TEENSY_VENDOR_ID,
     WRONG_PORT_SETTINGS_WARNING, com_number, device_manager_name,
     ignored_by_modem_manager, modem_manager_running, port_settings_lines,
-    probed_by_modem_manager, read_driver, read_fifo_settings_windows,
-    read_ftdi_settings_windows, read_latency_timer, usb_port_info, usb_ports)
+    port_exists, probed_by_modem_manager, read_driver,
+    read_fifo_settings_windows, read_ftdi_settings_windows,
+    read_latency_timer, usb_port_info, usb_ports)
 
 # Log variables bitsi_<name>, set by init: NA in dummy mode and for
 # settings that the box or the system doesn't have, unknown when they can't
@@ -41,6 +43,11 @@ MODE_BUTTONS = ('BITSI 2015 (Duemilanove): A+H simple, B+H extended; '
 # bootloader, then shows its mode with the LEDs and two tones (0.8 s)
 ID_TIMEOUT_TEENSY = 1.5
 ID_TIMEOUT = 5
+
+# (s) a BITSI 2018 restarts 0.6 s after its port was closed, e.g. by the
+# previous run, and is then gone for 0.4 s (measured on Linux)
+GONE_TIMEOUT = 2
+GONE_INTERVAL = 0.05
 
 DEBOUNCE_TIME_MAX = 100
 
@@ -85,9 +92,7 @@ class BitsiInit(BitsiItem):
             self._show_message('BITSI closed')
 
     def _open(self):
-        port = self.port
-        if port is None:
-            port = self._find_port(usb_ports())
+        port = self._wait_for_port()
         # Before the box is opened: the settings are those of the computer
         self._check_port_settings(port)
         info = usb_port_info()(port)
@@ -101,6 +106,23 @@ class BitsiInit(BitsiItem):
         self.experiment.bitsi_id_string = id_string
         self._log('id_string', id_string)
         self._check_mode(id_string)
+
+    def _wait_for_port(self):
+        """Returns the port of the box, which can be restarting now."""
+        end = time.monotonic() + GONE_TIMEOUT
+        while True:
+            last = time.monotonic() > end
+            if self.port is not None:
+                # Still gone after this: the I/O process says so
+                if last or port_exists(self.port):
+                    return self.port
+            else:
+                try:
+                    return self._find_port(usb_ports())
+                except OSException:
+                    if last:
+                        raise
+            time.sleep(GONE_INTERVAL)
 
     def _check_mode(self, id_string):
         """Checks that the box is in the mode of the init item, with the ID

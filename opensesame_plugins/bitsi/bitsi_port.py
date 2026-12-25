@@ -257,6 +257,13 @@ def usb_port_info():
                                      usb_info.get(os.path.realpath(port)))
 
 
+def port_exists(port):
+    """Whether the computer has this port now. Windows has no file for it."""
+    from serial.tools import list_ports
+    return os.path.exists(port) or any(
+        info.device.upper() == port.upper() for info in list_ports.comports())
+
+
 def usb_ports():
     """Returns pyserial's information on the USB serial ports, the one that
     was connected last first.

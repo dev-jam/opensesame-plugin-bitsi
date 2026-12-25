@@ -90,7 +90,7 @@ The table follows the sources of the firmware. Pulse Out and Pulse Time are an e
 
 **Mode.** The box keeps its mode (simple or extended) itself. *Bitsi Extended Mode* of the init item must match it: a box in the other mode sends wrong triggers. Init checks this with the ID string that the box sends when it starts, and raises an error when the modes differ. When a box sends no ID string, init restarts it by closing its port for a second; without an ID string after that, the mode can't be checked, and there is a warning.
 
-**Port.** With *autodetect*, init takes the buttonbox (an FTDI, Arduino or Teensy USB device) that was connected last. Other USB serial devices, such as the serial port of an audio interface, are skipped. A *Device id* takes that position in the list of all USB serial devices (0 is the device connected last). To choose a port yourself, set *Port*, e.g. `/dev/ttyUSB0` or `COM3`.
+**Port.** With *autodetect*, init takes the buttonbox (an FTDI, Arduino or Teensy USB device) that was connected last. Other USB serial devices, such as the serial port of an audio interface, are skipped. A *Device id* takes that position in the list of all USB serial devices (0 is the device connected last). To choose a port yourself, set *Port*, e.g. `/dev/ttyUSB0` or `COM3`. With two buttonboxes on one computer, always set *Port*: a BITSI 2018 restarts after each run and then counts as connected last, so the positions of the boxes can change between runs. On Linux, a name in `/dev/serial/by-id/` always means the same box.
 
 **Linux: access to the port.** Your account needs access to the port: on Debian and Ubuntu add it to the group `dialout`.
 

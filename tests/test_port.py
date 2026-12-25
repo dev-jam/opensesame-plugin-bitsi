@@ -7,6 +7,7 @@ devices, and how the I/O process is started on Windows.
 
 import subprocess
 import sys
+import time
 import types
 
 import pytest
@@ -99,8 +100,9 @@ def windows(monkeypatch):
 class Init(bitsi_init.BitsiInit):
     """The init item without an experiment."""
 
-    def __init__(self, wrong_port_settings='error', id=None):
+    def __init__(self, wrong_port_settings='error', id=None, port=None):
         self.id = id
+        self.port = port
         self.verbose = False
         self.wrong_port_settings = wrong_port_settings
         self.logged = {}
@@ -127,7 +129,6 @@ def test_order_of_connection_on_windows(windows):
 
 def test_order_of_connection_on_linux(monkeypatch, tmp_path):
     import os
-    import time
     ports = []
     for name in 'first', 'second', 'third':
         path = tmp_path / name
@@ -158,6 +159,29 @@ def test_find_port():
                               (2, [audio, first], 'with device id 2')):
         with pytest.raises(OSException, match=error):
             Init(id=ids)._find_port(ports)
+
+
+def test_box_that_restarts_is_awaited(monkeypatch):
+    """A BITSI 2018 is gone for a moment after its port was closed."""
+    audio, box = port('COM7', (0x1234, 1), 'X'), port('COM3', TEENSY, '1')
+    found = [[], [audio], [audio, box]]
+    monkeypatch.setattr(
+        bitsi_init, 'usb_ports',
+        lambda: found.pop(0) if len(found) > 1 else found[0])
+    assert Init()._wait_for_port() == 'COM3'
+    found[:] = [[], [audio], [box, audio]]
+    assert Init(id=0)._wait_for_port() == 'COM3'
+    monkeypatch.setattr(
+        list_ports, 'comports',
+        lambda: found.pop(0) if len(found) > 1 else found[0])
+    found[:] = [[], [audio], [box, audio]]
+    assert Init(port='COM3')._wait_for_port() == 'COM3'
+    assert found == [[box, audio]]
+    found[:] = [[audio]]
+    start = time.monotonic()
+    with pytest.raises(OSException, match='Could not find the BITSI'):
+        Init()._wait_for_port()
+    assert 1.5 < time.monotonic() - start < 4
 
 
 @pytest.mark.parametrize('com, settings, status, texts', [
