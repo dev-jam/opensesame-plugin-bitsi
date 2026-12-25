@@ -25,6 +25,8 @@
 #     D  one byte from the box, with the time at which it was read
 #     W  written (payload: id), with the time just before the write
 #     P  the answer to P (payload: id)
+#     L  the box is gone (payload: text), before the first W or P: R opens it
+#        again
 #     E  an error (payload: text); the process ends
 #
 # The process ends when stdin closes, which also happens when the
@@ -97,6 +99,8 @@ class IOProcess:
         self._port = None
         self._reader = None
         self._closing = False
+        # Until the first write or ping
+        self._starting = True
 
     def send(self, kind, t, payload=b''):
         data = pack_frame(kind, t, payload)
@@ -120,6 +124,8 @@ class IOProcess:
             if frame is None:
                 break
             kind, _, payload = frame
+            if kind in (b'W', b'P'):
+                self._starting = False
             if kind == b'W':
                 self._write(payload[:NUMBER.size], payload[NUMBER.size:])
             elif kind == b'P':
@@ -171,7 +177,10 @@ class IOProcess:
                         device, BAUDRATE, exclusive=True,
                         write_timeout=WRITE_TIMEOUT)
                     break
-                except (OSError, ValueError) as e:
+                except ImportError:
+                    raise
+                except Exception as e:
+                    # Also termios.error, when the box goes away meanwhile
                     error = str(e)
             if time.monotonic() > t_end:
                 self.fail(f'Could not open the port: {error}')
@@ -191,8 +200,14 @@ class IOProcess:
                 if data:
                     self.send(b'D', self._now(), data)
         except Exception as e:
-            if not self._closing:
-                self.fail(f'The connection was lost: {e}')
+            if self._closing:
+                return
+            error = f'The connection was lost: {e}'
+            if self._starting:
+                # The box can be restarting: the experiment process decides
+                self.send(b'L', self._now(), error.encode())
+            else:
+                self.fail(error)
 
     def _close(self):
         if self._port is None:
@@ -202,7 +217,10 @@ class IOProcess:
             # Again when the reader was just between two reads
             self._port.cancel_read()
             self._reader.join(CANCEL_INTERVAL)
-        self._port.close()
+        try:
+            self._port.close()
+        except Exception:
+            pass  # The box is gone
         self._port = None
 
 

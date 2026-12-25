@@ -240,6 +240,37 @@ def test_restart_during_experiment(make, caplog):
     assert 'restarted' in caplog.text
 
 
+@pytest.mark.parametrize('drops', [[0], [0.02], [0.3], [0.02, 0.02]])
+def test_box_goes_away_while_it_starts(make, drops):
+    """Opened just when a BITSI 2018 restarts, 0.6 s after its port was
+    closed: the port opens and then the box disappears (seen in the lab).
+    """
+    box, bitsi = make(drops=drops)
+    assert bitsi.id_string == 'BITSI_extend mode, Ready! w:2018'
+    bitsi.write(b'M\x05')
+    time.sleep(0.05)
+    assert [value for _, value in box.markers] == [5]
+    collection = bitsi.collect('A', clock.time(), 300)
+    box.send(b'A')
+    bitsi.finish(collection)
+    assert len(collection.responses) == 1
+
+
+def test_box_keeps_going_away(make):
+    with pytest.raises(OSException, match='connection was lost'):
+        make(drops=[0.02] * 20)
+
+
+def test_box_goes_away_during_experiment(make):
+    """Not opened again: markers and responses would be missing."""
+    box, bitsi = make()
+    box.unplug()
+    time.sleep(0.2)
+    with pytest.raises(OSException, match='connection was lost'):
+        bitsi.collect('A', clock.time(), 300)
+        bitsi.write(b'M\x05')
+
+
 def test_close(make):
     for _ in range(3):
         box, bitsi = make()

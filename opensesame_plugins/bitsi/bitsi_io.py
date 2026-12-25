@@ -40,6 +40,8 @@ ANSWER_TIMEOUT = 3
 END_TIMEOUT = 1
 # (ms) that the port stays closed to restart the box
 RESTART_TIME = 1000
+# While the init item starts the box
+MAX_RESTARTS = 4
 # (ms) for a number after Analog In; firmware without a line end: the number
 # is complete when no digit came for this time
 ANALOG_IN_TIMEOUT = 200
@@ -228,6 +230,8 @@ class Bitsi:
         self._changed = threading.Condition()
         self._started = False
         self._opened = None
+        # Why the box is gone, while it starts
+        self._lost = None
         self._text = None
         self._last_character = None
         self._digits = None
@@ -278,12 +282,20 @@ class Bitsi:
         self._clock.synchronize()
         self._wait_for(lambda: self._opened is not None, START_TIMEOUT)
         self._wait_for_id()
-        if self.id_string is None:
-            # The box was running already, or it is just restarting because
-            # its port was closed a moment ago: restart it
-            oslogger.debug('BITSI: no ID string, restarting the box')
+        restarted = False
+        for _ in range(MAX_RESTARTS):
+            if self._lost is None:
+                if self.id_string is not None or restarted:
+                    break
+                # The box was running already: restart it
+                oslogger.debug('BITSI: no ID string, restarting the box')
+                restarted = True
+            else:
+                # A BITSI 2018 restarts 0.6 s after its port was closed: this
+                # was just when it was opened
+                oslogger.debug(f'BITSI: opening the port again: {self._lost}')
             with self._changed:
-                self._opened = None
+                self._opened = self._lost = self.id_string = None
                 self._text = ''
             self._send(b'R', NUMBER.pack(RESTART_TIME))
             self._wait_for(lambda: self._opened is not None,
@@ -293,11 +305,15 @@ class Bitsi:
             self._text = None
             self._last_character = None
             self._started = True
+            if self._lost is not None:
+                self._error = self._lost
+        self._check()
 
     def _wait_for_id(self):
         end = self._opened + self._id_timeout
         with self._changed:
-            while self.id_string is None and self._error is None:
+            while self.id_string is None and self._error is None and \
+                    self._lost is None:
                 remaining = end - time.monotonic()
                 if remaining <= 0:
                     break
@@ -339,7 +355,9 @@ class Bitsi:
             self.device = payload.decode()
             self._opened = time.monotonic()
             self._text = ''
-        elif kind == b'E':
+        elif kind == b'L' and not self._started:
+            self._lost = payload.decode()
+        elif kind in b'EL':
             self._error = payload.decode()
 
     def _handle_start(self, character):

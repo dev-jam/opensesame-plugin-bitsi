@@ -44,9 +44,11 @@ TIOCGPTN = 0x80045430
 class FakeBox:
 
     def __init__(self, firmware=2018, mode='extended', running=False,
-                 id_string=None, analog=None):
+                 id_string=None, analog=None, drops=()):
         """running: the box was started before and sends no ID string until
-        it is restarted.
+        it is restarted. drops: how long (s) after each of the first times
+        that its port is opened a 2018 box restarts: it was opened 0.6 s
+        after the port was closed.
         """
         self.firmware = firmware
         self.mode = mode
@@ -54,6 +56,8 @@ class FakeBox:
             else id_string
         self.analog = {1: 0, 2: 1023, 3: 5, 4: 77} if analog is None \
             else analog
+        self._drops = list(drops)
+        self._drop_at = None
         self.folder = tempfile.mkdtemp(prefix='fake_box_')
         self.port = os.path.join(self.folder, 'ttyACM0')
         # What the outputs of the box did: (time, value)
@@ -128,11 +132,24 @@ class FakeBox:
             if is_open and not self.opened:
                 if self.firmware == 2014:
                     self._booted = False
+                if self._drops:
+                    self._drop_at = now + self._drops.pop(0)
                 if not self._booted:
                     self._id_at = now + ID_DELAY[self.firmware]
             if not is_open and self.opened:
                 self._closed_at = now
             self.opened = is_open
+            if self._drop_at is not None and now >= self._drop_at:
+                # USB goes away under the open port
+                self._drop_at = self._id_at = self._closed_at = None
+                self._remove()
+                with self._lock:
+                    os.close(self._master)
+                    time.sleep(GONE_TIME)
+                    self._create()
+                self._booted = self.opened = False
+                self._command = None
+                continue
             if self.firmware == 2018 and not is_open and \
                     self._closed_at is not None and \
                     now - self._closed_at > RESTART_DELAY:

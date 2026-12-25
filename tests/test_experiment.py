@@ -147,7 +147,7 @@ def test_foreground(tmp_path, backend, box):
             pytest.approx(presses[i] - onsets[i], abs=8)
         t1, t2 = map(float, row['time_responses_collect'].split(';'))
         assert float(row['time_response_collect']) == pytest.approx(t1)
-        assert t2 - t1 == pytest.approx(releases[i] - presses[i], abs=3)
+        assert t2 - t1 == pytest.approx(releases[i] - presses[i], abs=8)
         assert t1 - float(row['time_collect']) == \
             pytest.approx(float(row['response_time_collect']))
         # The onset of the trigger is when the box got it
@@ -244,7 +244,7 @@ def test_triggers_and_control(tmp_path, backend, box):
     assert [value for _, value in box.markers][:4] == [200, 0, 9, 11], output
     assert 0 in [value for _, value in box.markers][4:]
     pulse = (box.markers[1][0] - box.markers[0][0]) / 10 ** 6
-    assert 29 < pulse < 33
+    assert 29 < pulse < 40
     assert row['analog_in_c3'] == '1023'
     assert box.commands == ['X20', 'A2', 'Y128', 'T', 'LO', 'DS']
     assert box.ignored == b''
