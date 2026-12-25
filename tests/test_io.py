@@ -317,7 +317,8 @@ def test_close(make):
 
 
 def test_port_that_does_not_exist():
-    with pytest.raises(OSException, match='Could not open the port'):
+    with pytest.raises(OSException, match='Could not open the port.*'
+                       'Serial ports of this computer: '):
         Bitsi(clock, '/dev/no_such_port')
 
 

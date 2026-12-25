@@ -168,6 +168,12 @@ class IOProcess:
             self.fail(f'Could not write to the port: {e}')
         self.send(b'W', t, number)
 
+    @staticmethod
+    def _ports():
+        from serial.tools import list_ports
+        return ', '.join(sorted(info.device for info in
+                                list_ports.comports())) or 'none'
+
     def _find_device(self):
         """The port name of the box now, or None while it is gone. After a
         restart the box can come back under another name.
@@ -205,7 +211,8 @@ class IOProcess:
                     # Also termios.error, when the box goes away meanwhile
                     error = str(e)
             if time.monotonic() > t_end:
-                self.fail(f'Could not open the port: {error}')
+                self.fail(f'Could not open the port: {error}. Serial ports of '
+                          f'this computer: {self._ports()}')
             time.sleep(OPEN_INTERVAL)
         self._closing = False
         # Before the reader starts: no byte comes before this message
