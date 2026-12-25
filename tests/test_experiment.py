@@ -290,7 +290,8 @@ def test_triggers_and_control(tmp_path, backend, box):
     assert [value for _, value in box.markers][:4] == [200, 0, 9, 11], output
     assert 0 in [value for _, value in box.markers][4:]
     pulse = (box.markers[1][0] - box.markers[0][0]) / 10 ** 6
-    assert 29 < pulse < 40
+    # By the thread of the fake box: on a busy computer 28 to 42 ms was seen
+    assert 20 < pulse < 50
     assert row['analog_in_c3'] == '1023'
     assert box.commands == ['X20', 'A2', 'Y128', 'T', 'LO', 'DS']
     assert box.ignored == b''
