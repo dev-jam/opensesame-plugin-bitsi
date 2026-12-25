@@ -245,6 +245,31 @@ def test_wait_in_a_later_loop(tmp_path, backend, box):
     assert rows[0]['response_start'] == 'A', output
 
 
+def test_wait_in_the_next_cycle(tmp_path, backend, box):
+    """The start item is prepared again before the wait item runs: each
+    response is scored with the correct response of its own cycle.
+    """
+    press_on_marker(box, 7, 0.05, ('A', 0.03), times=4)
+    text = script(backend, 'wait start trigger', [
+        TRIGGER, block('bitsi_collect_buttons_bg_start', 'start',
+                       allowed_responses='A',
+                       correct_response='{correct_button}'),
+        block('bitsi_collect_buttons_bg_wait', 'wait')], port=box.port)
+    text = text.replace('\trun wait always\n',
+                        '\trun wait "[count_trial] > 0"\n')
+    text = text.replace('\tset cycles 1\n\tsetcycle 0 cycle 1\n',
+                        '\tset cycles 4\n' + ''.join(
+                            f'\tsetcycle {i} correct_button {button}\n'
+                            for i, button in enumerate('ABBA')))
+    output, rows = Run(str(tmp_path), text).wait()
+    assert len(rows) == 4, output
+    # Logged one cycle later
+    assert [row['response_start'] for row in rows[1:]] == ['A'] * 3
+    assert [row['correct_start'] for row in rows[1:]] == ['1', '0', '0']
+    assert all(0 < float(row['response_time_start']) < 1000
+               for row in rows[1:])
+
+
 def test_triggers_and_control(tmp_path, backend, box):
     items = [block('bitsi_send_trigger', 'pulse', value=200, pulse_mode='yes',
                    pulse_time=30)]

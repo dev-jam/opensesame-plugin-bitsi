@@ -9,12 +9,6 @@ class BitsiCollectButtonsBgStart(BitsiResponseItem):
 
     background = True
 
-    def prepare(self):
-        super().prepare()
-        # Only a bg stop item can end it
-        self.endless = self._number_of_responses is None and \
-            self._timeout is None
-
     def run(self):
         other = self.experiment.bitsi_background
         if other is not None:
@@ -24,6 +18,9 @@ class BitsiCollectButtonsBgStart(BitsiResponseItem):
                 f"`bitsi_collect_buttons_bg_stop` item before '{self.name}' "
                 f"starts")
         self._t0 = self.set_item_onset()
+        # Only a bg stop item can end it
+        self.endless = self._number_of_responses is None and \
+            self._timeout is None
         if self.dummy_mode:
             # The keyboard can't be read in the background: collect the
             # responses now
@@ -34,9 +31,19 @@ class BitsiCollectButtonsBgStart(BitsiResponseItem):
             self._collect_dummy()
         else:
             self._collection = self._start_collecting()
+            self._scoring = self._t0, self._correct_responses
         self.experiment.bitsi_background = self
 
     def finish(self, stop):
-        """Called by the bg wait or bg stop item."""
-        if not self.dummy_mode:
+        """Called by the bg wait or bg stop item. When that comes in the next
+        cycle of a loop, this item has been prepared for its next run already:
+        the responses are scored with the settings of the run they belong to.
+        """
+        if self.dummy_mode:
+            return
+        prepared = self._t0, self._correct_responses
+        self._t0, self._correct_responses = self._scoring
+        try:
             self._finish_collecting(self._collection, stop)
+        finally:
+            self._t0, self._correct_responses = prepared
