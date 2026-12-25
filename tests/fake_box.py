@@ -18,6 +18,7 @@ the plugin does, not how precise a real box is.
 
 import argparse
 import fcntl
+import glob
 import os
 import pty
 import select
@@ -58,6 +59,9 @@ class FakeBox:
             else analog
         self._drops = list(drops)
         self._drop_at = None
+        # Per restart: whether a process still had the old port open when the
+        # box came back. Linux then gives the box another name (ttyACM1)
+        self.held = []
         self.folder = tempfile.mkdtemp(prefix='fake_box_')
         self.port = os.path.join(self.folder, 'ttyACM0')
         # What the outputs of the box did: (time, value)
@@ -144,8 +148,10 @@ class FakeBox:
                 self._drop_at = self._id_at = self._closed_at = None
                 self._remove()
                 with self._lock:
+                    name = self._name()
                     os.close(self._master)
                     time.sleep(GONE_TIME)
+                    self.held.append(self._is_held(name))
                     self._create()
                 self._booted = self.opened = False
                 self._command = None
@@ -181,6 +187,17 @@ class FakeBox:
                         self._receive(value)
                 else:
                     self.ignored += data
+
+    @staticmethod
+    def _is_held(name):
+        # Not a new pty with the same number, of another test
+        for link in glob.glob('/proc/[0-9]*/fd/*'):
+            try:
+                if os.readlink(link) == f'{name} (deleted)':
+                    return True
+            except OSError:
+                pass  # Closed meanwhile
+        return False
 
     def _name(self):
         """The name of the pty that belongs to the master."""

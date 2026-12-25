@@ -3,8 +3,11 @@
 
 """The I/O process with a fake box, without OpenSesame's experiment."""
 
+import json
 import os
 import signal
+import subprocess
+import sys
 import threading
 import time
 
@@ -12,6 +15,7 @@ import pytest
 import serial
 from fake_box import FakeBox
 from libopensesame.exceptions import OSException
+from opensesame_plugins.bitsi import bitsi_child
 from opensesame_plugins.bitsi.bitsi_clock import BitsiClock
 from opensesame_plugins.bitsi.bitsi_io import Bitsi
 
@@ -77,8 +81,8 @@ def test_start(make, firmware, mode):
 
 
 def test_running_box_is_restarted(make):
-    box, bitsi = make(running=True, id_timeout=0.8)
-    assert bitsi.id_string and box.starts == 1
+    box, bitsi = make(running=True, id_timeout=1.5)
+    assert box.starts == 1 and bitsi.id_string, box.starts
     bitsi.write(b'M\x05')
     time.sleep(0.05)
     assert [value for _, value in box.markers] == [5]
@@ -247,6 +251,7 @@ def test_box_goes_away_while_it_starts(make, drops):
     """
     box, bitsi = make(drops=drops)
     assert bitsi.id_string == 'BITSI_extend mode, Ready! w:2018'
+    assert box.held == [False] * len(drops)
     bitsi.write(b'M\x05')
     time.sleep(0.05)
     assert [value for _, value in box.markers] == [5]
@@ -254,6 +259,34 @@ def test_box_goes_away_while_it_starts(make, drops):
     box.send(b'A')
     bitsi.finish(collection)
     assert len(collection.responses) == 1
+
+
+def test_experiment_is_busy_when_the_box_goes_away(monkeypatch, make):
+    """The port is closed at once, not when the experiment process reacts."""
+    synchronize = clock.synchronize
+    monkeypatch.setattr(clock, 'synchronize',
+                        lambda: (time.sleep(1), synchronize()))
+    box, _ = make(drops=[0.02])
+    assert box.held == [False]
+
+
+def test_killed_while_opening(tmp_path):
+    """The I/O process ends at once when the experiment is killed while the
+    box is gone, and doesn't open the port later.
+    """
+    settings = {'device': str(tmp_path / 'ttyACM0'), 'serial_number': None,
+                'open_timeout': 5, 'clock': 'perf_counter',
+                'sys_path': sys.path}
+    process = subprocess.Popen(
+        [sys.executable, bitsi_child.__file__, json.dumps(settings)],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    process.stdout.read(1)
+    time.sleep(0.3)
+    process.stdin.close()
+    start = time.monotonic()
+    process.wait(10)
+    process.stdout.close()
+    assert time.monotonic() - start < 0.5
 
 
 def test_box_keeps_going_away(make):

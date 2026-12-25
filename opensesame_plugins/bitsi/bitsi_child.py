@@ -98,6 +98,7 @@ class IOProcess:
         self._send_lock = threading.Lock()
         self._port = None
         self._reader = None
+        self._opener = None
         self._closing = False
         # Until the first write or ping
         self._starting = True
@@ -118,7 +119,7 @@ class IOProcess:
 
     def run(self):
         self.send(b'H', self._now())
-        self._open()
+        self._start_opening()
         while True:
             frame = read_frame(self._fd_in)
             if frame is None:
@@ -132,11 +133,32 @@ class IOProcess:
                 self.send(b'P', self._now(), payload)
             elif kind == b'R':
                 self._close()
-                time.sleep(NUMBER.unpack(payload)[0] / 1000)
-                self._open()
+                self._start_opening(NUMBER.unpack(payload)[0] / 1000)
             else:
                 self.fail(f'Unknown command {kind!r}')
+        if self._opener.is_alive():
+            os._exit(0)
         self._close()
+
+    def _start_opening(self, delay=0):
+        """Opens the port in a thread: the main thread keeps reading, so that
+        the process also ends at once when the experiment process is killed
+        while the box is gone.
+        """
+        self._opener = threading.Thread(target=self._try_open, args=(delay,),
+                                        daemon=True)
+        self._opener.start()
+
+    def _try_open(self, delay):
+        time.sleep(delay)
+        try:
+            self._open()
+        except ImportError as e:
+            self.fail(f'The pyserial package could not be imported ({e})')
+        except OSError:
+            pass  # The experiment process is gone: the main thread ends
+        except Exception as e:
+            self.fail(f'Could not open the port: {e}')
 
     def _write(self, number, data):
         t = self._now()
@@ -204,23 +226,32 @@ class IOProcess:
                 return
             error = f'The connection was lost: {e}'
             if self._starting:
+                # At once: when the port is still open when the box comes
+                # back, Linux gives the box another name
+                self._close_port(port)
                 # The box can be restarting: the experiment process decides
                 self.send(b'L', self._now(), error.encode())
             else:
                 self.fail(error)
 
+    @staticmethod
+    def _close_port(port):
+        try:
+            port.close()
+        except Exception:
+            pass  # The box is gone
+
     def _close(self):
-        if self._port is None:
-            return
+        self._opener.join()
         self._closing = True
         while self._reader.is_alive():
             # Again when the reader was just between two reads
-            self._port.cancel_read()
+            try:
+                self._port.cancel_read()
+            except Exception:
+                pass  # The reader just closed the port
             self._reader.join(CANCEL_INTERVAL)
-        try:
-            self._port.close()
-        except Exception:
-            pass  # The box is gone
+        self._close_port(self._port)
         self._port = None
 
 
@@ -242,8 +273,6 @@ def main():
     process = IOProcess(settings, fd_in, fd_out)
     try:
         process.run()
-    except ImportError as e:
-        process.fail(f'The pyserial package could not be imported ({e})')
     except OSError:
         # The experiment process is gone: the port closes with this process
         pass
