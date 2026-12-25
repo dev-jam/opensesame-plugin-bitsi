@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from statistics import median
 
 import pytest
 from fake_box import FakeBox
@@ -198,10 +199,13 @@ def test_background(tmp_path, backend, box, end):
         if end == 'wait':
             duration = float(row['time_logger']) - float(row['time_start'])
             assert 500 <= duration < 520
-    # The same differences as when the box sent them. The threads of this
-    # test hold each other up for up to 5 ms, so this isn't a measurement
+    # The same differences as when the box sent them. This isn't a measurement:
+    # on a busy computer some were 8 ms off. Stamped in the experiment process,
+    # they typically were 3 to 10 ms off, and the worst 25 ms or more
     errors = [t - (p / 10 ** 6) for t, p in zip(logged, pressed)]
-    assert max(errors) - min(errors) < 8, errors
+    middle = median(errors)
+    assert median(abs(error - middle) for error in errors) < 2, errors
+    assert max(errors) - min(errors) < 16, errors
 
 
 def test_background_timeout_long_ago(tmp_path, backend, box):
