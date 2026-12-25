@@ -10,18 +10,18 @@ from ..bitsi_clock import make_clock
 from ..bitsi_io import Bitsi
 from ..bitsi_item import BitsiItem
 from ..bitsi_port import (
-    BUTTONBOX_VENDOR_IDS, COM_NUMBER_MAX, FIFO_LOG_VARIABLES,
-    FIFO_SETTING_NAMES, FIFO_SETTINGS, FTDI_LOG_VARIABLES,
-    FTDI_SETTING_NAMES, FTDI_SETTINGS, FTDI_VENDOR_ID, LATENCY_TIMER_MAX,
-    LATENCY_TIMER_UNREAD_LINUX, LATENCY_TIMER_WHY, MODEM_MANAGER_WARNING,
+    BUTTONBOX_VENDOR_IDS, COM_NUMBER_MAX, FIFO_LOG_VARIABLES, FIFO_SETTINGS,
+    FIFO_SETTING_NAMES, FTDI_LOG_VARIABLES, FTDI_SETTINGS, FTDI_SETTING_NAMES,
+    FTDI_VENDOR_ID, LATENCY_TIMER_MAX, LATENCY_TIMER_UNREAD_LINUX,
+    LATENCY_TIMER_WHY, MODEM_MANAGER_WARNING, PORT_NAME_TWICE, PORT_NOT_ACTIVE,
     PORT_SETTINGS_2015, PORT_SETTINGS_2018, PORT_SETTINGS_FIX_2015,
     PORT_SETTINGS_FIX_2018, PORT_SETTINGS_FIX_COM, PORT_SETTINGS_MESSAGE,
     PORT_SETTINGS_MESSAGE_LINUX, PORT_SETTINGS_UNREAD, TEENSY_VENDOR_ID,
     WRONG_PORT_SETTINGS_WARNING, com_number, device_manager_name,
-    ignored_by_modem_manager, modem_manager_running, port_settings_lines,
-    port_exists, probed_by_modem_manager, read_driver,
-    read_fifo_settings_windows, read_ftdi_settings_windows,
-    read_latency_timer, usb_port_info, usb_ports)
+    devices_with_name, ignored_by_modem_manager, is_inactive_port,
+    modem_manager_running, port_exists, port_settings_lines,
+    probed_by_modem_manager, read_driver, read_fifo_settings_windows,
+    read_ftdi_settings_windows, read_latency_timer, usb_port_info, usb_ports)
 
 # Log variables bitsi_<name>, set by init: NA in dummy mode and for
 # settings that the box or the system doesn't have, unknown when they can't
@@ -93,15 +93,21 @@ class BitsiInit(BitsiItem):
 
     def _open(self):
         port = self._wait_for_port()
+        self._check_port_name(port)
         # Before the box is opened: the settings are those of the computer
         self._check_port_settings(port)
         info = usb_port_info()(port)
         teensy = info is not None and info.vid == TEENSY_VENDOR_ID
-        self.experiment.bitsi = Bitsi(
-            make_clock(self.experiment), port,
-            serial_number=None if info is None else info.serial_number,
-            id_timeout=ID_TIMEOUT_TEENSY if teensy else ID_TIMEOUT,
-            debounce_time=self.debounce_time)
+        try:
+            self.experiment.bitsi = Bitsi(
+                make_clock(self.experiment), port,
+                serial_number=None if info is None else info.serial_number,
+                id_timeout=ID_TIMEOUT_TEENSY if teensy else ID_TIMEOUT,
+                debounce_time=self.debounce_time)
+        except OSException as e:
+            if is_inactive_port(port):
+                raise OSException(PORT_NOT_ACTIVE.format(port=port)) from e
+            raise
         id_string = self.experiment.bitsi.id_string
         self.experiment.bitsi_id_string = id_string
         self._log('id_string', id_string)
@@ -123,6 +129,15 @@ class BitsiInit(BitsiItem):
                     if last:
                         raise
             time.sleep(GONE_INTERVAL)
+
+    def _check_port_name(self, port):
+        """Two devices with one COM number: another box could be opened."""
+        devices = devices_with_name(port)
+        if len(devices) > 1:
+            raise OSException(PORT_NAME_TWICE.format(
+                port=port, devices='\n'.join(
+                    f'    {info.description}, {info.hwid}'
+                    for info in devices)))
 
     def _check_mode(self, id_string):
         """Checks that the box is in the mode of the init item, with the ID

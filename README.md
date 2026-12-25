@@ -112,7 +112,7 @@ Init checks the settings of the port that make the timing of a box wrong. A wron
 | Receive and Transmit Buffer (Windows) | BITSI 2018 | Low (1); set these before switching the FIFO buffers off |
 | COM port number (Windows) | both | COM1 to COM9 |
 
-On Windows they are in the Device Manager: Ports (COM & LPT), the port of the box, Port Settings, Advanced. On Linux the latency timer is `/sys/bus/usb-serial/devices/ttyUSB0/latency_timer`; it is 16 ms again each time the box is connected, so set it with a udev rule (the error gives the commands).
+On Windows they are in the Device Manager: Ports (COM & LPT), the port of the box, Port Settings, Advanced. After changing a COM port number, disconnect the box and connect it again, or restart the computer: until then the port may not exist under its new name. Two boxes can't have the same number. On Linux the latency timer is `/sys/bus/usb-serial/devices/ttyUSB0/latency_timer`; it is 16 ms again each time the box is connected, so set it with a udev rule (the error gives the commands).
 
 **ModemManager (Linux).** ModemManager can open the port of a BITSI 2018 and send modem commands to it when the box is connected. When it runs and no udev rule makes it ignore the box, init writes a warning with a rule that does.
 

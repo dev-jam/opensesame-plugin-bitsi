@@ -52,7 +52,10 @@ class Registry(types.ModuleType):
         return self._children(key)[i]
 
     def QueryInfoKey(self, key):
-        return len(self._children(key)), 0, 0
+        return len(self._children(key)), len(self.keys.get(key, ())), 0
+
+    def EnumValue(self, key, i):
+        return (*list(self.keys[key].items())[i], 1)
 
     def QueryValueEx(self, key, name):
         try:
@@ -182,6 +185,40 @@ def test_box_that_restarts_is_awaited(monkeypatch):
     with pytest.raises(OSException, match='Could not find the BITSI'):
         Init()._wait_for_port()
     assert 1.5 < time.monotonic() - start < 4
+
+
+def test_two_devices_with_one_name(windows):
+    windows([port('COM3', TEENSY, '1'), port('COM3', FTDI, '2'),
+             port('COM4', FTDI, '3')], {})
+    init = Init()
+    init._check_port_name('COM4')
+    with pytest.raises(OSException, match='More than one device has the port '
+                                          'name COM3'):
+        init._check_port_name('COM3')
+
+
+@pytest.mark.parametrize('ports_of_drivers, error', [
+    # The box got another number, its drivers still have the old one
+    ({r'\Device\Serial0': 'COM1', r'\Device\USBSER000': 'COM5'},
+     'Windows shows the BITSI as COM3'),
+    ({r'\Device\USBSER000': 'COM3'}, 'could not open'),
+    (None, 'could not open')])
+def test_port_that_only_has_a_name(monkeypatch, windows, ports_of_drivers,
+                                   error):
+    keys = teensy_keys('1', 'COM3', **GOOD_FIFO)
+    if ports_of_drivers is not None:
+        keys[r'HARDWARE\DEVICEMAP\SERIALCOMM'] = ports_of_drivers
+    windows([port('COM3', TEENSY, '1')], keys)
+
+    def fail(*args, **kwargs):
+        raise OSException('could not open')
+    monkeypatch.setattr(bitsi_init, 'Bitsi', fail)
+    monkeypatch.setattr(bitsi_init, 'make_clock', lambda experiment: None)
+    init = Init(port='COM3')
+    init.experiment = None
+    init.debounce_time = 10
+    with pytest.raises(OSException, match=error):
+        init._open()
 
 
 @pytest.mark.parametrize('com, settings, status, texts', [

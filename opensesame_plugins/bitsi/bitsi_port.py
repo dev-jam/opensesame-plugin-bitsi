@@ -52,6 +52,9 @@ FIFO_SETTING_DEFAULTS = {'ForceFifoEnable': 1, 'RxFIFO': 14, 'TxFIFO': 16}
 # The connected devices of a driver
 REGISTRY_SERVICE_ENUM = r'SYSTEM\CurrentControlSet\Services\{}\Enum'
 
+# The ports that the drivers made
+REGISTRY_SERIALCOMM = r'HARDWARE\DEVICEMAP\SERIALCOMM'
+
 # Our lab setting for the buttonbox port on Windows: COM1-COM9
 COM_NUMBER_MAX = 9
 
@@ -152,6 +155,23 @@ MODEM_MANAGER_WARNING = (
     'then disconnect and reconnect the box. For a Teensy, the udev rules '
     'of PJRC (https://www.pjrc.com/teensy/00-teensy.rules) do the same. Or '
     'remove ModemManager when you don\'t use a modem.')
+
+# Windows: the name of a port in the registry, that the Device Manager and
+# pyserial show, isn't always a port that exists
+PORT_NAME_TWICE = (
+    'More than one device has the port name {port}:\n\n'
+    '{devices}\n\n'
+    'Windows can open only one of them. Give each its own COM port below 10 '
+    'in:\n\n'
+    '    Device Manager > Ports (COM & LPT) > (the device) > Port Settings > '
+    'Advanced\n\n'
+    'Then restart the computer.')
+PORT_NOT_ACTIVE = (
+    'Windows shows the BITSI as {port}, but there is no port with that name. '
+    'This happens after its COM port number was changed, or when another '
+    'device had the same number.\n\n'
+    'Disconnect the box and connect it again. When that does not help, '
+    'restart the computer.')
 
 FTDI_LOG_VARIABLES = {'LatencyTimer': 'latency_timer',
                       'RxTransferSize': 'receive_bytes',
@@ -262,6 +282,33 @@ def port_exists(port):
     from serial.tools import list_ports
     return os.path.exists(port) or any(
         info.device.upper() == port.upper() for info in list_ports.comports())
+
+
+def devices_with_name(port):
+    """Returns pyserial's information on every device that has this port name:
+    on Windows two boxes can have the same one.
+    """
+    from serial.tools import list_ports
+    number = com_number(port)
+    return [info for info in list_ports.comports()
+            if number is not None and com_number(info.device) == number]
+
+
+def is_inactive_port(port):
+    """Whether Windows shows a device with this port name, while its drivers
+    made no port with that name. False when that can't be read.
+    """
+    if sys.platform != 'win32' or not devices_with_name(port):
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            REGISTRY_SERIALCOMM) as key:
+            names = [winreg.EnumValue(key, i)[1]
+                     for i in range(winreg.QueryInfoKey(key)[1])]
+    except OSError:
+        return False
+    return com_number(port) not in [com_number(str(name)) for name in names]
 
 
 def usb_ports():
