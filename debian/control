@@ -1,0 +1,29 @@
+Source: opensesame-plugin-bitsi
+Section: python
+Priority: optional
+Maintainer: Bob Rosbag <debian@bobrosbag.nl>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-poetry-core,
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/dev-jam/opensesame-plugin-bitsi
+Vcs-Browser: https://github.com/dev-jam/opensesame-plugin-bitsi/tree/debian/latest
+Vcs-Git: https://github.com/dev-jam/opensesame-plugin-bitsi.git -b debian/latest
+
+Package: python3-opensesame-plugin-bitsi
+Architecture: all
+# OpenSesame (and PsychoPy) are not in Debian yet: add them to Depends
+# when they are.
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-serial (>= 3.5),
+Description: OpenSesame plugin for the BITSI buttonbox
+ This plugin for the OpenSesame experiment builder collects button
+ responses and sound and voice key responses, and sends triggers to
+ data acquisition systems, with the BITSI buttonbox of the Radboud
+ University. A separate process timestamps each response when it
+ arrives. It replaces opensesame-plugin-radboudbox for new
+ experiments; both can be installed.
