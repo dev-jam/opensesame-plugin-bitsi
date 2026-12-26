@@ -100,7 +100,8 @@ class Debouncer:
     """Drops the bounces of the buttons: a change within `time` (ns) of the
     previous change of that button, together with the change that undoes it
     within that time. A quick change that nothing undoes is a real one: it
-    is held until that is certain.
+    is held until that is certain, and later changes of other buttons wait
+    for it, so that they stay in order.
     """
 
     def __init__(self, time):
@@ -108,40 +109,56 @@ class Debouncer:
         # Per button: the time of its last change, and a change that is held
         self._last = {}
         self._held = {}
+        # Certain changes that wait for a held one from before them
+        self._waiting = []
 
     def add(self, character, t):
-        """Returns the changes that are certain now, [(character, time)],
-        and whether a bounce was dropped.
+        """Returns the changes that are certain now, [(character, time)] in
+        the order of their times, and whether a bounce was dropped.
         """
         button = character.upper()
         if not self.time or button not in BUTTONS:
-            return [(character, t)], False
-        certain = []
+            self._waiting.append((character, t))
+            return self._ready(), False
         held = self._held.pop(button, None)
         last = self._last.get(button)
         self._last[button] = t
         if held is not None:
             if held[0] != character and t - held[1] < self.time:
-                return [], True
-            certain.append(held)
+                return self._ready(), True
+            self._waiting.append(held)
         if last is not None and t - last < self.time:
             self._held[button] = character, t
         else:
-            certain.append((character, t))
-        return certain, False
+            self._waiting.append((character, t))
+        return self._ready(), False
 
     def release(self, now):
-        """Returns the held changes that nothing undid in time."""
-        certain = [held for held in self._held.values()
-                   if now - held[1] >= self.time]
-        for character, _ in certain:
-            del self._held[character.upper()]
-        return certain
+        """Returns the changes that are certain now: also the held ones that
+        nothing undid in time.
+        """
+        for button, held in list(self._held.items()):
+            if now - held[1] >= self.time:
+                del self._held[button]
+                self._waiting.append(held)
+        return self._ready()
+
+    def _ready(self):
+        self._waiting.sort(key=lambda change: change[1])
+        first = min((t for _, t in self._held.values()), default=None)
+        ready = [change for change in self._waiting
+                 if first is None or change[1] <= first]
+        del self._waiting[:len(ready)]
+        return ready
 
     def held(self, characters):
-        """The times of the changes that are held, of these characters."""
-        return [t for character, t in self._held.values()
-                if character in characters]
+        """The times of the changes that are held, when one of these
+        characters is held or waits for them.
+        """
+        changes = [*self._held.values(), *self._waiting]
+        if any(character in characters for character, _ in changes):
+            return [t for _, t in self._held.values()]
+        return []
 
 
 class ResponseBuffer:
