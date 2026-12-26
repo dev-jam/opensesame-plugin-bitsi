@@ -43,6 +43,10 @@ def debounce(changes, time=10, end=1000):
     # A press shorter than the time is a real one
     ([('A', 0), ('a', 8)], [('A', 0), ('a', 8)], 0),
     ([('A', 0), ('a', 8), ('A', 30)], [('A', 0), ('a', 8), ('A', 30)], 0),
+    # Other buttons wait for it, and stay in order
+    ([('A', 0), ('a', 4), ('B', 6)], [('A', 0), ('a', 4), ('B', 6)], 0),
+    ([('A', 0), ('a', 4), ('B', 6), ('A', 7)], [('A', 0), ('B', 6)], 1),
+    ([('A', 0), ('a', 4), ('S', 6)], [('A', 0), ('a', 4), ('S', 6)], 0),
     # At the limit it is not a bounce
     ([('A', 0), ('a', 10), ('A', 20)], [('A', 0), ('a', 10), ('A', 20)], 0),
     # Buttons don't affect each other, nor the sound and voice key
@@ -171,6 +175,26 @@ def test_two_items_at_the_same_time():
         buffer.start(Collection('BE', 40, None, 1))
     buffer.end(background)
     buffer.start(Collection('BE', 60, None, 1))
+
+
+def test_one_response_when_another_button_follows():
+    """A real, quick release, and B just after it: the item of one response
+    takes the release, B is early for the next item.
+    """
+    buffer = make_buffer(10)
+    collection = Collection('aB', 2, None, 1)
+    buffer.start(collection)
+    feed(buffer, ('A', 0), ('a', 4), ('B', 6))
+    assert not collection.complete
+    # An item that ends now has to wait for them, also when it only takes B
+    assert buffer.debouncer.held('B') == [4 * MS]
+    assert buffer.debouncer.held('C') == []
+    buffer.release(14 * MS)
+    assert collection.responses == [('a', 4)] and collection.complete
+    buffer.end(collection)
+    second = Collection('B', 20, None, 1)
+    buffer.start(second)
+    assert second.early == [('B', 6)]
 
 
 def test_bounces_are_counted_per_item():
