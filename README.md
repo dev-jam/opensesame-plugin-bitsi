@@ -60,6 +60,16 @@ The plugin needs OpenSesame 4.0 or 4.1 (Python 3.10 or later) and [pyserial](htt
 Times are in ms on the clock of the experiment, as `time_[item]`: whole ms with the backends legacy and xpyriment, whose clock counts whole ms, and with decimals with psycho. More decimals are not more precision: a response reaches the computer over USB, which adds up to about 1 ms (the BITSI 2015 up to its latency timer).
 
 
+## Timing
+
+Measured with both boxes on one computer, with Linux and with Windows 11, with the backends legacy and psycho, while the experiment did nothing, slept or was busy (20,000 measurements per system):
+
+- A trigger left the computer at most 0.4 ms after the item sent it, typically less than 0.1 ms.
+- A question to the box and its answer (over USB, both ways) took typically 0.1 to 0.2 ms with a BITSI 2018 and 1.1 to 1.3 ms with a BITSI 2015. A busy experiment made no difference.
+
+On Windows, switch off what can run in between, such as Windows Update: with a normal Windows about 1 in 1000 measurements was 4 ms late, also without this plugin.
+
+
 ## Triggers and commands
 
 **bitsi_send_trigger** sets the marker output to a value from 0 to 255. In pulse mode it sets 0 again after the pulse time, and the next item starts after that. `time_[item]` is the moment just before the value was written to the port. It works on all boxes in both modes.
