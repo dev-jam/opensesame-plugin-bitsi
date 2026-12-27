@@ -51,7 +51,7 @@ class BitsiResponseItem(BitsiItem, BaseResponseItem):
     those between the previous item that collected responses and the onset.
     """
 
-    # True for the bg start item, which another item can end
+    # Setting run_in_background: another item can end the collection
     background = False
 
     # The responses count in OpenSesame's feedback variables (acc, avg_rt,
@@ -75,7 +75,7 @@ class BitsiResponseItem(BitsiItem, BaseResponseItem):
         """
         value = self.var.number_of_responses
         if value == 'infinite':
-            # In the background a bg stop item can end it: a bg wait item
+            # In the background an end item with action stop can end it: one
             # that would wait forever raises when it runs
             if self._timeout is None and not self.background:
                 raise OSException("Number of responses 'infinite' needs a "
@@ -186,34 +186,3 @@ class BitsiResponseItem(BitsiItem, BaseResponseItem):
                              for _, t in responses)
         self.experiment.var.set(f'{name}_{self.name}', characters)
         self.experiment.var.set(f'time_{name}_{self.name}', times)
-
-
-class BitsiBackgroundControlItem(BitsiItem):
-    """Base class of the items that end the background collection of a
-    bitsi_collect_buttons_bg_start item, and log its responses.
-    """
-
-    # True: end it now; False: wait until it is done
-    stop = False
-
-    def prepare(self):
-        super().prepare()
-        self._check_init()
-
-    def run(self):
-        start_item = self.experiment.bitsi_background
-        if start_item is None:
-            raise OSException(
-                f"'{self.name}' has nothing to {'stop' if self.stop else 'wait for'}: "
-                f"no `bitsi_collect_buttons_bg_start` item collects buttons. "
-                f"Each start item needs one wait or stop item after it")
-        # Also in dummy mode, so that a dummy test fails like the lab
-        if start_item.endless and not self.stop:
-            raise OSException(
-                f"'{self.name}' would wait forever: '{start_item.name}' "
-                f"collects buttons without end (number of responses and "
-                f"timeout infinite). Use a `bitsi_collect_buttons_bg_stop` "
-                f"item instead")
-        self.set_item_onset()
-        self.experiment.bitsi_background = None
-        start_item.finish(self.stop)

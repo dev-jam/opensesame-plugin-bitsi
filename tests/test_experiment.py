@@ -31,6 +31,15 @@ def block(kind, name, **settings):
         .replace("'", '"') + '\n' for key, value in settings.items())
 
 
+def collect(name, background=False, **settings):
+    return block('bitsi_collect_buttons', name, run_in_background=(
+        'yes' if background else 'no'), **settings)
+
+
+def end_item(name, action='wait'):
+    return block('bitsi_collect_buttons_end', name, action=action)
+
+
 def inline(name, code, phase='run'):
     lines = ''.join(f'\t{line}\n' for line in code.strip().splitlines())
     return (f'define inline_script {name}\n\t___{phase}__\n{lines}'
@@ -132,9 +141,9 @@ def test_foreground(tmp_path, backend, box):
     press_on_marker(box, 7, 0.2, ('B', 0.05), ('A', 0.05), times=3)
     output, rows = run(
         tmp_path, backend, box, 'trigger collect',
-        [TRIGGER, block('bitsi_collect_buttons_fg', 'collect',
-                        allowed_responses='A;a', correct_response='A',
-                        timeout=2000, number_of_responses=2)], repeat=3)
+        [TRIGGER, collect('collect', allowed_responses='A;a',
+                          correct_response='A', timeout=2000,
+                          number_of_responses=2)], repeat=3)
     assert len(rows) == 3, output
     # When the box really sent them (ms): its thread can be late
     onsets = [t / 1e6 for t, value in box.markers if value == 7]
@@ -164,10 +173,10 @@ def test_timeout_and_early(tmp_path, backend, box):
     output, rows = run(
         tmp_path, backend, box, 'first trigger wait second',
         [TRIGGER,
-         block('bitsi_collect_buttons_fg', 'first', timeout=50),
+         collect('first', timeout=50),
          block('advanced_delay', 'wait', duration=300),
-         block('bitsi_collect_buttons_fg', 'second', timeout=100,
-               allowed_responses='A', correct_response='None')])
+         collect('second', timeout=100, allowed_responses='A',
+                 correct_response='None')])
     row, = rows
     assert row['response_first'] == row['early_responses_first'] == 'None'
     assert row['response_second'] == 'None' and row['correct_second'] == '1'
@@ -177,26 +186,26 @@ def test_timeout_and_early(tmp_path, backend, box):
     assert 100 <= float(row['response_time_second']) < 115
 
 
-@pytest.mark.parametrize('end', ['wait', 'stop'])
-def test_background(tmp_path, backend, box, end):
+@pytest.mark.parametrize('action', ['wait', 'stop'])
+def test_background(tmp_path, backend, box, action):
     """The main thread is busy while the presses come in."""
     press_on_marker(box, 7, 0.1, ('A', 0.05), ('B', 0.05), times=3)
-    timeout = 500 if end == 'wait' else 'infinite'
+    timeout = 500 if action == 'wait' else 'infinite'
     output, rows = run(
         tmp_path, backend, box, 'start trigger busy end',
         [TRIGGER,
-         block('bitsi_collect_buttons_bg_start', 'start', timeout=timeout,
-               number_of_responses='infinite'),
+         collect('start', True, timeout=timeout,
+                 number_of_responses='infinite'),
          inline('busy', 'import time\nend = time.time() + .4\n'
                 'while time.time() < end:\n\tclock.sleep(15)'),
-         block(f'bitsi_collect_buttons_bg_{end}', 'end')], repeat=3)
+         end_item('end', action)], repeat=3)
     assert len(rows) == 3, output
     pressed = [t for t, data in box.sent if len(data) == 1]
     logged = []
     for row in rows:
         assert row['responses_start'] == 'A;a;B;b', output
         logged += map(float, row['time_responses_start'].split(';'))
-        if end == 'wait':
+        if action == 'wait':
             duration = float(row['time_logger']) - float(row['time_start'])
             assert 500 <= duration < 520
     # The same differences as when the box sent them. This isn't a measurement:
@@ -208,15 +217,72 @@ def test_background(tmp_path, backend, box, end):
     assert max(errors) - min(errors) < 16, errors
 
 
+def test_settings_from_variables(tmp_path, backend, box):
+    """The mode of the item changes: in the background in the first cycle,
+    in the foreground in the second, where the end item has nothing to end.
+    """
+    press_on_marker(box, 7, 0.1, ('A', 0.05), times=2)
+    output, rows = run(
+        tmp_path, backend, box, 'mode trigger collect wait end', [
+            # count_trial starts at 0
+            inline('mode', 'var.bg = "no" if var.count_trial else "yes"\n'
+                   'var.act = "stop"', phase='prepare'),
+            TRIGGER,
+            block('bitsi_collect_buttons', 'collect', timeout=300,
+                  number_of_responses=1, run_in_background='[bg]'),
+            inline('wait', 'clock.sleep(200 if var.bg == "yes" else 0)'),
+            end_item('end', '[act]')], repeat=2)
+    row, = rows
+    assert row['bg'] == 'yes' and row['response_collect'] == 'A', output
+    assert "'end' has nothing to stop" in output, output
+
+
+OLD_TYPES = '''
+define bitsi_collect_buttons_fg fg
+\tset timeout 50
+define bitsi_collect_buttons_bg_start start
+\tset timeout 5000
+\tset number_of_responses infinite
+define bitsi_collect_buttons_bg_stop stop
+define bitsi_collect_buttons_bg_start start2
+\tset timeout 300
+define bitsi_collect_buttons_bg_wait wait
+'''
+
+
+def test_old_item_types(tmp_path, box):
+    """Experiments made before 2.0.0 run as before, and are saved with the
+    new item types.
+    """
+    output, rows = run(
+        tmp_path, 'legacy', box, 'fg start stop start2 wait save',
+        [OLD_TYPES, inline('save', 'var.saved = exp.to_string()'
+                           '.replace("\\n", "|").replace("\\t", "")')])
+    row, = rows
+    times = {name: int(row[f'time_{name}']) for name in (
+        'fg', 'start', 'stop', 'start2', 'wait', 'save')}
+    assert times['start'] - times['fg'] >= 50, output
+    # The background items let the next item start, and stop ends the first
+    assert times['wait'] - times['start'] < 250, output
+    assert times['save'] - times['start2'] >= 300, output
+    for new, name, setting in (
+            ('collect_buttons', 'fg', 'run_in_background no'),
+            ('collect_buttons', 'start', 'run_in_background yes'),
+            ('collect_buttons_end', 'stop', 'action stop'),
+            ('collect_buttons_end', 'wait', 'action wait')):
+        item = row['saved'].split(f'define bitsi_{new} {name}|')[1]
+        assert f'set {setting}|' in item.split('|define ')[0], item
+
+
 def test_background_timeout_long_ago(tmp_path, backend, box):
     """The response time of a timeout is the timeout, not when the wait item
     ran.
     """
     output, rows = run(
         tmp_path, backend, box, 'start busy wait',
-        [block('bitsi_collect_buttons_bg_start', 'start', timeout=200),
+        [collect('start', True, timeout=200),
          block('advanced_delay', 'busy', duration=600),
-         block('bitsi_collect_buttons_bg_wait', 'wait')])
+         end_item('wait')])
     row, = rows
     assert row['response_start'] == 'None', output
     assert float(row['response_time_start']) == pytest.approx(200)
@@ -230,10 +296,10 @@ def test_foreground_during_background(tmp_path, backend, box):
     output, rows = run(
         tmp_path, backend, box, 'start trigger collect wait',
         [TRIGGER,
-         block('bitsi_collect_buttons_bg_start', 'start', timeout=5000,
-               allowed_responses='A;E', number_of_responses=2),
-         block('bitsi_collect_buttons_fg', 'collect', allowed_responses='B'),
-         block('bitsi_collect_buttons_bg_wait', 'wait')])
+         collect('start', True, timeout=5000, allowed_responses='A;E',
+                 number_of_responses=2),
+         collect('collect', allowed_responses='B'),
+         end_item('wait')])
     row, = rows
     assert row['responses_start'] == 'A;E' and row['responses_collect'] == 'B'
 
@@ -241,8 +307,7 @@ def test_foreground_during_background(tmp_path, backend, box):
 def test_wait_in_a_later_loop(tmp_path, backend, box):
     press_on_marker(box, 7, 0.05, ('A', 0.03))
     text = script(backend, 'wait', [
-        TRIGGER, block('bitsi_collect_buttons_bg_start', 'start'),
-        block('bitsi_collect_buttons_bg_wait', 'wait')], port=box.port)
+        TRIGGER, collect('start', True), end_item('wait')], port=box.port)
     text = text.replace('\trun loop always\n', '\trun start always\n'
                         '\trun trigger always\n\trun loop always\n')
     output, rows = Run(str(tmp_path), text).wait()
@@ -255,10 +320,9 @@ def test_wait_in_the_next_cycle(tmp_path, backend, box):
     """
     press_on_marker(box, 7, 0.05, ('A', 0.03), times=4)
     text = script(backend, 'wait start trigger', [
-        TRIGGER, block('bitsi_collect_buttons_bg_start', 'start',
-                       allowed_responses='A',
-                       correct_response='{correct_button}'),
-        block('bitsi_collect_buttons_bg_wait', 'wait')], port=box.port)
+        TRIGGER, collect('start', True, allowed_responses='A',
+                         correct_response='{correct_button}'),
+        end_item('wait')], port=box.port)
     text = text.replace('\trun wait always\n',
                         '\trun wait "[count_trial] > 0"\n')
     text = text.replace('\tset cycles 1\n\tsetcycle 0 cycle 1\n',
@@ -322,23 +386,22 @@ def test_old_firmware(tmp_path, backend):
         box.close()
 
 
-COLLECT = 'bitsi_collect_buttons_fg'
-START = 'bitsi_collect_buttons_bg_start'
-WAIT = 'bitsi_collect_buttons_bg_wait'
 ERRORS = [
-    ('x', [block(COLLECT, 'x', allowed_responses='A;Q')],
+    ('x', [collect('x', allowed_responses='A;Q')],
      "Allowed responses: 'Q' is not a response of the BITSI"),
-    ('x', [block(COLLECT, 'x', correct_response='AB')],
+    ('x', [collect('x', correct_response='AB')],
      "Correct response: 'AB' is not a response"),
-    ('x', [block(COLLECT, 'x', allowed_responses='A;')], "'' is not a resp"),
-    ('x', [block(COLLECT, 'x', timeout=0)], 'should be more than 0 ms'),
-    ('x', [block(COLLECT, 'x', number_of_responses='infinite')],
+    ('x', [collect('x', allowed_responses='A;')], "'' is not a resp"),
+    ('x', [collect('x', timeout=0)], 'should be more than 0 ms'),
+    ('x', [collect('x', number_of_responses='infinite')],
      'would wait forever'),
-    ('x', [block(COLLECT, 'x', number_of_responses=0)], '1 or more'),
-    ('x', [block(WAIT, 'x')], 'has nothing to wait for'),
-    ('x', [block('bitsi_collect_buttons_bg_stop', 'x')],
-     'has nothing to stop'),
-    ('s x', [block(START, 's', timeout=10), block(START, 'x')],
+    ('x', [collect('x', number_of_responses=0)], '1 or more'),
+    ('x', [end_item('x')], 'has nothing to wait for'),
+    ('x', [end_item('x', 'stop')], 'has nothing to stop'),
+    ('x', [end_item('x', 'pause')], "Action should be 'wait' or 'stop'"),
+    ('x', [block('bitsi_collect_buttons', 'x', run_in_background='maybe')],
+     "Run in the background should be 'yes' or 'no', not 'maybe'"),
+    ('s x', [collect('s', True, timeout=10), collect('x', True)],
      "'s' still collects buttons"),
     ('x', [block('bitsi_send_trigger', 'x', value=256)], 'from 0 to 255'),
     ('x', [block('bitsi_send_trigger', 'x', value='a')], "not 'a'"),
@@ -378,27 +441,27 @@ def test_errors_of_init(tmp_path, init, error):
 
 def test_overlap(tmp_path, box):
     output, _ = run(tmp_path, 'legacy', box, 's x', [
-        block(START, 's', allowed_responses='A;B'),
-        block(COLLECT, 'x', allowed_responses='B;C', timeout=100)])
+        collect('s', True, allowed_responses='A;B'),
+        collect('x', allowed_responses='B;C', timeout=100)])
     assert 'same time (B)' in output, output
     assert port_is_free(box.port)
 
 
 def test_wait_without_end(tmp_path, box):
     output, _ = run(tmp_path, 'legacy', box, 's x', [
-        block(START, 's', number_of_responses='infinite'), block(WAIT, 'x')])
+        collect('s', True, number_of_responses='infinite'), end_item('x')])
     assert "'x' would wait forever" in output, output
 
 
 def test_no_init(tmp_path):
-    text = script('legacy', 'x', [block(COLLECT, 'x')]).replace(
+    text = script('legacy', 'x', [collect('x')]).replace(
         '\trun init always\n', '')
     output, _ = Run(str(tmp_path), text).wait()
     assert 'You should have one instance of `bitsi_init`' in output
 
 
 def test_forgotten_wait(tmp_path, box):
-    output, rows = run(tmp_path, 'legacy', box, 's', [block(START, 's')])
+    output, rows = run(tmp_path, 'legacy', box, 's', [collect('s', True)])
     assert len(rows) == 1 and "'s' was still collecting" in output
 
 
@@ -406,8 +469,8 @@ def test_dummy_mode(tmp_path):
     """Without a box and without keys: timeouts, and nothing is sent."""
     output, rows = run(
         tmp_path, 'legacy', None, 'collect s w trigger control', [
-            block(COLLECT, 'collect', timeout=50), TRIGGER,
-            block(START, 's', timeout=50), block(WAIT, 'w'),
+            collect('collect', timeout=50), TRIGGER,
+            collect('s', True, timeout=50), end_item('w'),
             block('bitsi_send_control', 'control', command='Analog In 1')],
         dummy_mode='yes')
     row, = rows
@@ -425,7 +488,7 @@ def test_dummy_mode_keys(tmp_path):
                    'key=ord(key), unicode=key, mod=0)\n'
                    '\tthreading.Timer(delay, pygame.event.post, '
                    '[event]).start()'),
-            block(COLLECT, 'collect', timeout=5000)],
+            collect('collect', timeout=5000)],
         dummy_mode='yes')
     assert rows[0]['response_collect'] == 'b', output
 
@@ -433,7 +496,7 @@ def test_dummy_mode_keys(tmp_path):
 def test_kill(tmp_path, box):
     """OpenSesame's Kill button (SIGKILL): no cleanup runs."""
     text = script('legacy', 'trigger collect',
-                  [TRIGGER, block(COLLECT, 'collect')], port=box.port)
+                  [TRIGGER, collect('collect')], port=box.port)
     experiment = Run(str(tmp_path), text)
     end = time.monotonic() + TIMEOUT
     while not box.markers and time.monotonic() < end:
@@ -444,7 +507,7 @@ def test_kill(tmp_path, box):
 
 def test_unplugged(tmp_path, box):
     text = script('legacy', 'trigger collect',
-                  [TRIGGER, block(COLLECT, 'collect')], port=box.port)
+                  [TRIGGER, collect('collect')], port=box.port)
     experiment = Run(str(tmp_path), text)
     while not box.markers:
         time.sleep(0.01)

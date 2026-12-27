@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "opensesame-plugin-bitsi"
-version = "1.0.1"
+version = "2.0.0"
 description = "OpenSesame plugin for the BITSI buttonbox of the Radboud University: button responses, sound and voice key, and triggers"
 authors = ["Bob Rosbag <mail@bobrosbag.nl>"]
 readme = "README.md"
