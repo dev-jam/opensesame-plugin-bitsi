@@ -1,14 +1,20 @@
 # Copyright (C) 2026 Bob Rosbag <mail@bobrosbag.nl>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from ..bitsi_item import BitsiResponseItem
+from ..bitsi_collect_buttons.bitsi_collect_buttons import (
+    BitsiCollectButtons, QtBitsiCollectButtons)
 
 
-class BitsiCollectButtonsFg(BitsiResponseItem):
+class BitsiCollectButtonsFg(BitsiCollectButtons):
 
-    def run(self):
-        self._t0 = self.set_item_onset()
-        if self.dummy_mode:
-            self._collect_dummy()
-        else:
-            self._finish_collecting(self._start_collecting())
+    def reset(self):
+        super().reset()
+        # Saved as this type
+        self.item_type = 'bitsi_collect_buttons'
+        self.var.run_in_background = 'no'
+
+
+class QtBitsiCollectButtonsFg(BitsiCollectButtonsFg,
+                              QtBitsiCollectButtons):
+
+    pass

@@ -13,17 +13,19 @@ The BITSI is a USB buttonbox. It sends `A` to `H` when a button is pressed and `
 
 This plugin replaces [opensesame-plugin-radboudbox](https://github.com/dev-jam/opensesame-plugin-radboudbox) for new experiments. Its items have other names, so both can be installed; an experiment uses one of them, because only one program can open the port of the box.
 
-The box doesn't send times. In this plugin a separate process owns the port of the box and timestamps each button when it arrives, so nothing that the experiment does at that moment (drawing, loading, an inline script) makes the timestamp late. The foreground and the background items use the same timestamps.
+The box doesn't send times. In this plugin a separate process owns the port of the box and timestamps each button when it arrives, so nothing that the experiment does at that moment (drawing, loading, an inline script) makes the timestamp late. Collections in the foreground and in the background use the same timestamps.
 
-The plugin has seven items:
+The plugin has five items:
 
 - **bitsi_init** opens the box. Put it at the start of the experiment, once.
-- **bitsi_collect_buttons_fg** (foreground) waits for the responses, or until the timeout, before the next item starts.
-- **bitsi_collect_buttons_bg_start** (background) starts to collect responses, and the next item starts immediately.
-- **bitsi_collect_buttons_bg_wait** waits until the bg start item has its responses, or until its timeout, and logs them.
-- **bitsi_collect_buttons_bg_stop** ends the collection of the bg start item at once, and logs the responses until then.
+- **bitsi_collect_buttons** collects responses. In the foreground (the default) it waits for the responses, or until the timeout, before the next item starts. With *Run in the background* the next item starts immediately.
+- **bitsi_collect_buttons_end** ends a collection in the background and logs its responses. *Action* wait waits until that item has its responses, or until its timeout; stop ends it at once, with the responses until then.
 - **bitsi_send_trigger** sends a trigger to e.g. an EEG system, optionally as a pulse.
 - **bitsi_send_control** sends another command to the box, e.g. *Detect Sound* or *Analog In 1*.
+
+The icon of a collect buttons item in the overview shows whether it runs in the background, and that of an end item its action.
+
+**Merged items (2.0.0).** Before 2.0.0 there were four items to collect responses: bitsi_collect_buttons_fg, _bg_start, _bg_wait and _bg_stop. Experiments made with 1.0.0 or 1.0.1 open and run as they are, and are saved with the new items. An experiment saved with 2.0.0 or later can't be used with an older version.
 
 
 ## Installation
@@ -41,13 +43,13 @@ The plugin needs OpenSesame 4.0 or 4.1 (Python 3.10 or later) and [pyserial](htt
 
 **No response.** A timeout is logged as `None`, and is correct when *Correct response* is `None` (e.g. no-go trials).
 
-**Early responses.** Only responses from the onset of the item count. What came between the end of the previous collection and the onset is logged as early responses. A collection ends with its last response (when the number of responses is reached), at its timeout or when a bg stop item runs.
+**Early responses.** Only responses from the onset of the item count. What came between the end of the previous collection and the onset is logged as early responses. A collection ends with its last response (when the number of responses is reached), at its timeout or when an end item stops it.
 
 **Bounces.** The contacts of a button can bounce: one press then gives several presses and releases within a few ms. *Debounce time* of the init item (default 10 ms, 0 is off) drops a change of a button within this time of its previous change, together with the change that undoes it. The time of a press stays that of its first contact. A real press or release that is followed by nothing within this time is kept.
 
 **Waiting.** While an item waits for the box, OpenSesame doesn't read the keyboard: Escape doesn't pause or stop the experiment then. Use a timeout when nobody may press, or the Kill button of OpenSesame.
 
-**Background.** Each bg start item needs one bg wait or bg stop item after it, which logs the responses: until then the variables below are not set. The wait or stop item can be in another sequence or loop. With *Number of responses* and *Timeout* both infinite, only a bg stop item can end the collection. A foreground item can run during a background collection when their allowed responses are different, e.g. a bg start item for `A;E` and a foreground item for `S`; the same responses in both are an error.
+**Background.** Each collect buttons item that runs in the background needs one end item after it, which logs the responses: until then the variables below are not set. The end item can be in another sequence or loop. With *Number of responses* and *Timeout* both infinite, only an end item with *Action* stop can end the collection. An item can collect in the foreground during a background collection when their allowed responses are different, e.g. `A;E` in the background and `S` in the foreground; the same responses in both are an error.
 
 | Variable | Value |
 |---|---|
@@ -145,7 +147,7 @@ On Windows they are in the Device Manager: Ports (COM & LPT), the port of the bo
 
 ## Dummy mode
 
-With *Dummy Mode* of the init item the experiment runs without a box: the keys A to H, S and V are the responses, and triggers and commands are not sent. The settings are checked as with a box. A bg start item then waits for the keys itself, because the keyboard can't be read in the background.
+With *Dummy Mode* of the init item the experiment runs without a box: the keys A to H, S and V are the responses, and triggers and commands are not sent. The settings are checked as with a box. A collect buttons item in the background then waits for the keys itself, because the keyboard can't be read in the background.
 
 
 ## Inline scripts

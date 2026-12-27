@@ -84,8 +84,8 @@ class BitsiInit(BitsiItem):
             oslogger.warning(
                 f"'{self.experiment.bitsi_background.name}' was still "
                 f"collecting buttons at the end of the experiment: no "
-                f"bitsi_collect_buttons_bg_wait or _bg_stop item ended it, "
-                f"so its responses are not in the log file")
+                f"bitsi_collect_buttons_end item ended it, so its responses "
+                f"are not in the log file")
             self.experiment.bitsi_background = None
         if self.experiment.bitsi is not None:
             self.experiment.bitsi.close()
@@ -423,7 +423,8 @@ class BitsiInit(BitsiItem):
         self.experiment.bitsi_verbose = verbose
         self.experiment.bitsi_extended_mode = self.extended_mode
         self.experiment.bitsi_id_string = None
-        # The open box, and the bg start item that collects at the moment
+        # The open box, and the item that collects in the background at the
+        # moment
         self.experiment.bitsi = None
         self.experiment.bitsi_background = None
         self._check_init()

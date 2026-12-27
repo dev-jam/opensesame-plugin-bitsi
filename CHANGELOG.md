@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+- changed: the four items that collect responses are now two. bitsi_collect_buttons (before: bitsi_collect_buttons_fg and _bg_start) has the setting *Run in the background*, bitsi_collect_buttons_end (before: _bg_wait and _bg_stop) the setting *Action* with wait or stop. Experiments made with 1.0.0 or 1.0.1 open and run as they are, and are saved with the new items; item names and log variables stay the same. An experiment saved with this version can't be used with an older version
+- added: both settings can come from a variable, e.g. of a loop
+- added: the icon of these items in the overview shows the mode: foreground or background, wait or stop
+
 ## [1.0.1] - 2026-12-27
 
 - fixed: when a button was really pressed and released within the debounce time (10 ms), and another button came just after it, the responses were not in the order of their times, and an item for one response got two
