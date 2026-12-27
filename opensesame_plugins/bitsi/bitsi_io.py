@@ -207,8 +207,7 @@ class ResponseBuffer:
                     f"Two items collect the same buttons of the BITSI at the "
                     f"same time ({';'.join(sorted(overlap))}): give them "
                     f"different allowed responses, or end the background "
-                    f"collection first with a bitsi_collect_buttons_bg_wait "
-                    f"or a bitsi_collect_buttons_bg_stop item")
+                    f"collection first with a bitsi_collect_buttons_end item")
         self._collections.append(collection)
         loose, self._loose = self._loose, []
         for response in loose:
@@ -491,7 +490,7 @@ class Bitsi:
     def finish(self, collection, stop=False):
         """Ends a collection: when it is complete or its timeout has passed,
         or with stop now. Returns the time at which it ended: a timeout can
-        have passed long before a bg wait item runs.
+        have passed long before an end item runs.
         """
         try:
             if stop:
