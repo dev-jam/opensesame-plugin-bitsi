@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [2.0.0] - 2026-12-27
 
 - changed: the four items that collect responses are now two. bitsi_collect_buttons (before: bitsi_collect_buttons_fg and _bg_start) has the setting *Run in the background*, bitsi_collect_buttons_end (before: _bg_wait and _bg_stop) the setting *Action* with wait or stop. Experiments made with 1.0.0 or 1.0.1 open and run as they are, and are saved with the new items; item names and log variables stay the same. An experiment saved with this version can't be used with an older version
